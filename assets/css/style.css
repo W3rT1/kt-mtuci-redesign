@@ -1251,3 +1251,37 @@ a.back-link--hero .back-ic{flex:none;width:16px;height:16px;transform:rotate(180
 .spec-hero a.back-link--hero{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff}
 .spec-hero a.back-link--hero:hover{border-color:#fff}
 .page-hero a.back-link--hero + h1,.spec-hero a.back-link--hero + h1{margin-top:12px}
+
+/* ================= плавный отклик добавленных кнопок ================= */
+/* нажатие: кнопка чуть «проседает», затем мягко возвращается */
+.back-link,.tt-chip,.tt-seg button,a.tt-file,.quiz__opt,.quiz__back,.qr__acts .btn,.cta-spec__dots button,a.link-card,.seg button,.tt-file__go{
+  -webkit-tap-highlight-color:transparent}
+.prose .tt-chip:active,.tt-seg button:active,.seg button:active,.quiz__back:active,.qr__acts .btn:active,.cta-spec__dots button:active{transform:scale(.95);transition-duration:.08s}
+.prose a.tt-file:active,.prose a.link-card:active,.quiz__opt:active{transform:scale(.985);transition-duration:.08s}
+a.back-link--hero:active,.prose a.back-link:active{transform:translateX(-3px) scale(.96);transition-duration:.08s}
+/* «волна» от точки нажатия */
+.has-wave{overflow:hidden;isolation:isolate}
+.press-wave{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.16;transform:scale(0);animation:pressWave .6s cubic-bezier(.2,.8,.2,1) forwards;z-index:0}
+@keyframes pressWave{to{transform:scale(1);opacity:0}}
+.has-wave > :not(.press-wave){position:relative;z-index:1}
+.seg.has-thumb .has-wave{overflow:hidden}
+/* фокус с клавиатуры — заметный и плавный */
+.back-link:focus-visible,.tt-chip:focus-visible,.tt-seg button:focus-visible,a.tt-file:focus-visible,.quiz__opt:focus-visible,a.link-card:focus-visible{outline:2px solid #6c5bc4;outline-offset:2px;transition:outline-offset .2s}
+/* «Назад»: стрелка уезжает влево, текст чуть гаснет */
+.back-link .back-ic{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.back-link:hover .back-ic{transform:rotate(180deg) translateX(3px)}
+.back-link.is-going .back-ic{transform:rotate(180deg) translateX(10px);opacity:0;transition:transform .25s ease-in,opacity .25s}
+.back-link.is-going span{opacity:.6;transition:opacity .25s}
+/* смена страниц: вперёд — снизу вверх (как было), назад — слева направо */
+#app.leaving{transition:opacity .18s ease,transform .18s ease}
+#app.is-back.leaving{opacity:0;transform:translateX(18px)}
+#app.is-back.entering{animation:pageInBack .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pageInBack{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+/* выбранный элемент расписания и теста — плавная смена цвета */
+.prose .tt-chip,.tt-seg button,.seg button{transition:background .3s ease,color .3s ease,border-color .3s ease,transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+.prose .tt-chip.on{box-shadow:0 6px 16px rgba(55,37,121,.25)}
+@media (prefers-reduced-motion:reduce){
+  #app.is-back.entering{animation:none}#app.is-back.leaving{transform:none}
+  .press-wave{display:none}
+  .back-link .back-ic,.back-link.is-going .back-ic{transition:none}
+}
