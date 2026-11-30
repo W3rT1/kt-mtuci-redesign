@@ -356,6 +356,10 @@
     $$('.nav__link').forEach(l => l.classList.remove('active'));
     const fromSec = query.get('from') && D.sections.find(s => s.id === query.get('from'));
     const sec = fromSec || sectionOf(path); if (sec) { const n = $(`.nav__item[data-sec="${sec.id}"] .nav__link`); if (n) n.classList.add('active'); }
+    // возврат «Назад» — своя анимация: текущая страница уходит вправо, прежняя появляется слева
+    const topBack = backStack().slice(-1)[0];
+    const goingBack = navKind === 'back' || !!(topBack && topBack.path === path);
+    app.classList.toggle('is-back', goingBack);
     app.classList.add('leaving');
     setTimeout(() => {
       let html;
@@ -644,6 +648,21 @@
     s.push({ path: cur, hash: location.hash || '#/', title: cur === '/' ? 'Главная' : (h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : 'предыдущая страница'), y: Math.round(scrollY), anchor, tab: tabBtn ? +tabBtn.dataset.t : null, ki: history.state && history.state.ki != null ? history.state.ki : null });
     setBackStack(s); navKind = 'content';
   }, true);
+  // ---------- отклик при нажатии: «волна» от точки нажатия на добавленных кнопках ----------
+  const PRESS_SEL = '.back-link, .tt-chip, .tt-seg button, a.tt-file, .quiz__opt, .quiz__back, .qr__acts .btn, .cta-spec__dots button, a.link-card, .seg button';
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest(PRESS_SEL); if (!el || e.button) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
+    const w = document.createElement('span'); w.className = 'press-wave';
+    w.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.classList.add('has-wave'); el.appendChild(w);
+    setTimeout(() => w.remove(), 650);
+  }, { passive: true });
+  // кнопка «Назад»: стрелка «уезжает» влево перед переходом
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.back-link'); if (b) b.classList.add('is-going'); }, true);
+
   // каждая запись истории браузера получает номер и номер записи, из которой в неё пришли
   let lastKi = null;
   function stampHistory() {
