@@ -222,6 +222,13 @@
   const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   const fmtDate = iso => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${+d} ${MONTHS[+m - 1]} ${y}`; };
   const linkOf = it => it.url ? it.url : '#' + it.route;
+  // ссылка на страницу ДРУГОГО раздела из меню текущего: запоминаем раздел и страницу, откуда пришли (для кнопки «Назад»)
+  const linkFrom = (it, sec, back) => {
+    if (it.url || !it.route || !sec) return linkOf(it);
+    const pg = D.pages[it.route];
+    const own = D.sections.find(s => s.route === it.route) || D.sections.find(s => s.items.some(i => i.route === it.route)) || (pg && D.sections.find(s => s.id === pg.section));
+    return own && own !== sec ? `#${it.route}?from=${encodeURIComponent(sec.id)}&back=${back}` : linkOf(it);
+  };
   const isExt = href => /^https?:/i.test(href);
   const aAttrs = href => isExt(href) ? ` href="${esc(href)}" target="_blank" rel="noopener"` : ` href="${esc(href)}"`;
   // текст без разметки; на месте переносов строк и границ блоков ставим пробел, чтобы слова не слипались
@@ -343,10 +350,12 @@
 
   // ---------------- маршрутизация ----------------
   function route() {
+    stampHistory();
     const { path, query } = currentRoute();
     $$('.nav__item').forEach(n => n.classList.remove('open'));
     $$('.nav__link').forEach(l => l.classList.remove('active'));
-    const sec = sectionOf(path); if (sec) { const n = $(`.nav__item[data-sec="${sec.id}"] .nav__link`); if (n) n.classList.add('active'); }
+    const fromSec = query.get('from') && D.sections.find(s => s.id === query.get('from'));
+    const sec = fromSec || sectionOf(path); if (sec) { const n = $(`.nav__item[data-sec="${sec.id}"] .nav__link`); if (n) n.classList.add('active'); }
     app.classList.add('leaving');
     setTimeout(() => {
       let html;
@@ -572,7 +581,7 @@
       <div class="spec-grid">${sp.items.map((it, i) => {
         const pg = it.route && D.pages[it.route];
         const desc = pg ? stripHtml(pg.html).slice(0, 120) : (it.route === '/abitur/specialties/' ? D.specialties.length + ' специальностей' : it.route === '/news/' ? D.news.length + ' новостей' : it.url ? (/\.pdf($|\?)/i.test(it.url) ? 'Документ PDF' : 'Внешний ресурс') : '');
-        return `<a class="spec-card reveal reveal-d${i % 3 + 1}" style="min-height:0"${aAttrs(linkOf(it))}><span class="spec-card__icon">${ic(iconFor(it.title))}</span><h3 style="padding-right:50px">${esc(it.title)}</h3><p class="muted" style="font-size:.88rem;margin:0">${esc(desc)}${desc.length >= 120 ? '…' : ''}</p></a>`;
+        return `<a class="spec-card reveal reveal-d${i % 3 + 1}" style="min-height:0"${aAttrs(linkFrom(it, sec, sec.route))}><span class="spec-card__icon">${ic(iconFor(it.title))}</span><h3 style="padding-right:50px">${esc(it.title)}</h3><p class="muted" style="font-size:.88rem;margin:0">${esc(desc)}${desc.length >= 120 ? '…' : ''}</p></a>`;
       }).join('')}</div>
     </div></div>`;
   }
@@ -582,7 +591,7 @@
   }
   function sideNav(sec, path) {
     if (!sec || !sec.items.length) return '';
-    return `<aside class="side"><div class="side__title">${esc(sec.title)}</div>${sectionParts(sec).items.map(it => `<a${aAttrs(linkOf(it))} class="${it.route === path ? 'active' : ''}"><span class="side__txt">${esc(it.title)}</span>${it.url ? ic('ext', 'ext') : ''}</a>`).join('')}</aside>`;
+    return `<aside class="side"><div class="side__title">${esc(sec.title)}</div>${sectionParts(sec).items.map(it => `<a${aAttrs(linkFrom(it, sec, path))} class="${it.route === path ? 'active' : ''}"><span class="side__txt">${esc(it.title)}</span>${it.url ? ic('ext', 'ext') : ''}</a>`).join('')}</aside>`;
   }
 
   // ---------------- обычная страница (с авто-вкладками) ----------------
@@ -601,13 +610,106 @@
     return { intro: intro.innerHTML.trim(), parts: parts.map(p => ({ title: p.title, html: p.body.innerHTML })) };
   }
 
+  // Откуда пришли: страница другого раздела, открытая из меню текущего (например, «Доступная среда» из «Студенту»),
+  // показывается с меню и «хлебными крошками» того раздела, откуда пришли, и кнопкой «Назад».
+  // ---------- «Назад» на всём сайте ----------
+  // Переход по ссылке внутри страницы запоминает, откуда пришли (страница, прокрутка, открытая вкладка, блок).
+  // На новой странице появляется кнопка «← Назад: …», а возврат (кнопкой или «назад» браузера)
+  // приводит туда же, где были. Цепочки работают: A → B → C, затем назад к B и к A.
+  const BACK_ANCHOR = { '/students/time-table/': 'tt' };   // страницы, где возвращаемся к конкретному блоку
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // прокруткой управляет сайт
+  const BACK_KEY = 'ktBack';
+  const backStack = () => { try { return JSON.parse(sessionStorage.getItem(BACK_KEY) || '[]'); } catch (_) { return []; } };
+  const setBackStack = s => { try { sessionStorage.setItem(BACK_KEY, JSON.stringify(s.slice(-12))); } catch (_) { } };
+  let navKind = null;   // 'content' — ссылка внутри страницы, 'back' — кнопка «Назад»
+  const hashPath = h => { const p = decodeURIComponent(String(h).replace(/^#/, '')).split('?')[0] || '/'; return (!p.endsWith('/') && !/\.\w+$/.test(p)) ? p + '/' : p; };
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    if (a.classList.contains('back-link')) {
+      navKind = 'back';
+      // если с той страницы пришли сюда напрямую — делаем настоящий шаг назад по истории браузера,
+      // чтобы следующая «назад» браузера вела дальше по цепочке, а не обратно сюда
+      const top = backStack().slice(-1)[0], st = history.state;
+      if (top && top.ki != null && st && st.prev === top.ki && a.getAttribute('href') === top.hash) { e.preventDefault(); history.back(); }
+      return;
+    }
+    if (!app.contains(a) || a.closest('.crumbs')) return;   // меню сайта, подвал и «хлебные крошки» — обычные переходы
+    const cur = currentRoute().path, target = hashPath(a.getAttribute('href'));
+    if (target === cur) return;
+    const h1 = $('.page-hero h1, .spec-hero h1, .article h1, #app h1');
+    const tabBtn = $('.tabs button.active');
+    const holder = a.closest('[id]');
+    const anchor = BACK_ANCHOR[cur] || (holder && holder !== app && !/^(prose|app)$/.test(holder.id) ? holder.id : '');
+    const s = backStack();
+    s.push({ path: cur, hash: location.hash || '#/', title: cur === '/' ? 'Главная' : (h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : 'предыдущая страница'), y: Math.round(scrollY), anchor, tab: tabBtn ? +tabBtn.dataset.t : null, ki: history.state && history.state.ki != null ? history.state.ki : null });
+    setBackStack(s); navKind = 'content';
+  }, true);
+  // каждая запись истории браузера получает номер и номер записи, из которой в неё пришли
+  let lastKi = null;
+  function stampHistory() {
+    let st = history.state;
+    if (!st || st.ki == null) {
+      let i = 1; try { i = (+sessionStorage.getItem('ktHi') || 0) + 1; sessionStorage.setItem('ktHi', i); } catch (_) { }
+      st = { ki: i, prev: lastKi };
+      try { history.replaceState(st, '', location.href); } catch (_) { }
+    }
+    lastKi = st.ki;
+  }
+  function backRestore(entry) {
+    if (entry.tab != null && $('.tabs')) activateTab(entry.tab);
+    const el = entry.anchor ? document.getElementById(entry.anchor) : null;
+    const go = () => {
+      const html = document.documentElement, prev = html.style.scrollBehavior; html.style.scrollBehavior = 'auto';
+      if (el && el.isConnected) {
+        const head = $('.header'); const off = (head ? head.getBoundingClientRect().height : 70) + 16;
+        if (Math.abs(el.getBoundingClientRect().top - off) >= 4) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - off));
+      } else if (Math.abs(scrollY - entry.y) >= 4) scrollTo(0, entry.y);
+      html.style.scrollBehavior = prev;
+    };
+    // мгновенно и с повтором: браузер и анимация смены страницы могут сбить первую прокрутку
+    setTimeout(() => { go(); if (el) { el.classList.add('return-flash'); setTimeout(() => el.classList.remove('return-flash'), 1600); } }, 120);
+    setTimeout(go, 450); setTimeout(go, 900);
+  }
+  function backAfterRender(path) {
+    let s = backStack();
+    const top = s[s.length - 1];
+    if (top && top.path === path) { s.pop(); setBackStack(s); backRestore(top); }           // вернулись (кнопкой или «назад» браузера)
+    else if (navKind !== 'content' && s.length) {
+      const i = s.map(x => x.path).lastIndexOf(path);
+      if (i >= 0) { backRestore(s[i]); s = s.slice(0, i); } else s = [];                   // перешли через меню сайта — цепочка начинается заново
+      setBackStack(s);
+    }
+    navKind = null;
+    const prev = backStack().slice(-1)[0];
+    const hero = $('.page-hero .container, .spec-hero .container');
+    if (prev && prev.path !== path && hero && !$('.back-link', hero)) {
+      const h1 = $('h1', hero);
+      const btn = document.createElement('a');
+      btn.className = 'back-link back-link--hero'; btn.href = prev.hash;
+      btn.innerHTML = `${ic('arrow', 'back-ic')}<span>Назад: ${esc(prev.title)}</span>`;
+      if (h1) hero.insertBefore(btn, h1); else hero.prepend(btn);
+    }
+  }
+  function fromInfo(q, path) {
+    const from = q && q.get('from'), back = q && q.get('back');
+    const fsec = from ? D.sections.find(s => s.id === from) : null;
+    if (!fsec) return null;
+    const okBack = back && /^\/[\w\-/]+\/$/.test(back) && back !== path && (D.pages[back] || D.sections.some(s => s.route === back));
+    const backTitle = okBack ? (D.pages[back] ? D.pages[back].title : D.sections.find(s => s.route === back).title) : '';
+    return { sec: fsec, back: okBack ? back : '', backTitle };
+  }
+
   function viewPage(path, pg, q) {
-    const sec = sectionOf(path) || D.sections.find(s => s.id === pg.section);
-    const crumbs = sec && sec.route !== path ? [{ title: sec.title, href: '#' + sec.route }, { title: pg.title }] : [{ title: pg.title }];
+    const fi = fromInfo(q, path);
+    const sec = fi ? fi.sec : (sectionOf(path) || D.sections.find(s => s.id === pg.section));
+    const crumbs = sec && sec.route !== path ? [{ title: sec.title, href: '#' + sec.route }] : [];
+    if (fi && fi.back && fi.back !== sec.route) crumbs.push({ title: fi.backTitle, href: '#' + fi.back });
+    crumbs.push({ title: pg.title });
     let body = pg.html || '';
+    if (path === '/students/time-table/') { const tt = timetableView(body); if (tt) body = tt; }
     const textLen = stripHtml(body).length;
     const layout = pg.layout || 'auto';
-    const split = (layout === 'tabs' || layout === 'accordion' || (layout === 'auto' && textLen > 3500)) ? splitSections(body) : null;
+    const split = path === '/students/time-table/' ? null : (layout === 'tabs' || layout === 'accordion' || (layout === 'auto' && textLen > 3500)) ? splitSections(body) : null;
     if (split && split.parts.length >= 3) {
       if (layout === 'accordion') {
         body = `${split.intro ? `<div>${split.intro}</div>` : ''}${split.parts.map((p, i) => `<details class="acc" ${i === 0 ? 'open' : ''}><summary>${esc(p.title)}</summary><div class="acc__body">${p.html}</div></details>`).join('')}`;
@@ -621,6 +723,121 @@
     const extra = path === '/abitur/contacts/' ? contactsBlock() : '';
     return `${pageHero(pg.title, crumbs)}
       <div class="container"><div class="page-layout ${sec && sec.items.length ? '' : 'page-layout--wide'}">${sideNav(sec, path)}<article class="prose" id="prose">${body || '<p class="muted">Раздел пока пуст.</p>'}</article></div></div>${extra}`;
+  }
+
+  // ---------------- расписание занятий: база → курс → вид → направление → файл ----------------
+  // Расшифровка сокращений групп (буквы перед 9/11 в названии файла). Если сокращение не найдено — показывается как есть.
+  const GROUP_NAMES = {
+    'ССА': 'Сетевое и системное администрирование', 'РУП': 'Разработка и управление программным обеспечением',
+    'ИИ': 'Интеграция решений с применением технологий искусственного интеллекта', 'ОИБ': 'Обеспечение информационной безопасности телекоммуникационных систем',
+    'ИСС': 'Инфокоммуникационные сети и системы связи', 'РЛ': 'Системы радиосвязи, мобильной связи и телерадиовещания',
+    'ЭБ': 'Экономика и бухгалтерский учёт', 'СР': 'Реклама', 'ИСП': 'Информационные системы и программирование'
+  };
+  let TT = null;
+  function timetableParse(html) {
+    const box = document.createElement('div'); box.innerHTML = html;
+    const kids = el => el ? [...el.children] : [];
+    const txt = el => el.textContent.replace(/\s+/g, ' ').trim();
+    const byH3 = (root, t) => [...root.querySelectorAll('h3')].filter(h => txt(h).toLowerCase() === t).map(h => h.parentElement);
+    const title = box.querySelector('h3') ? txt(box.querySelector('h3')) : '';
+    const kursBlocks = byH3(box, 'курсы');
+    if (!kursBlocks.length) return null;
+    const baseRow = kursBlocks[0].parentElement && kursBlocks[0].parentElement.previousElementSibling;
+    const baseNames = kids(baseRow).map(txt);
+    const bases = kursBlocks.map((kb, bi) => {
+      const names = kids(kb.querySelector(':scope > h3').nextElementSibling).map(txt);
+      const sched = byH3(kb, 'расписание');
+      const courses = names.map((n, ci) => {
+        const sb = sched[ci]; if (!sb) return { name: n, kinds: [] };
+        const kinds = kids(sb.querySelector(':scope > h3').nextElementSibling).map(txt);
+        const lists = byH3(sb, 'специальности');
+        return { name: n, kinds: kinds.map((k, ki) => {
+          const l = lists[ki];
+          const files = l ? [...l.querySelectorAll('a[href]')].map(a => ({ title: txt(a), href: a.getAttribute('href') })) : [];
+          const empty = l && !files.length ? txt(l.querySelector('p') || l).replace(/^Специальности\s*/, '') : '';
+          return { name: k, files, empty };
+        }) };
+      });
+      return { name: baseNames[bi] || ('База ' + (bi + 1)), courses };
+    });
+    return { title, bases };
+  }
+  function ttGroups(fileTitle) {
+    // «ОИБ9,ИСС9-2 курс» -> [{code:'ОИБ', raw:'ОИБ9'}, {code:'ИСС', raw:'ИСС9'}]
+    const head = fileTitle.replace(/\s*[-–—]\s*\d+\s*курс.*$/i, '');
+    return head.split(/[,;]\s*/).map(s => s.trim()).filter(Boolean).map(raw => ({ raw, code: raw.replace(/\d+$/, '') }));
+  }
+  function timetableView(html) {
+    TT = timetableParse(html);
+    if (!TT || !TT.bases.length) return '';
+    return `${TT.title ? `<h3 class="tt-title">${esc(TT.title)}</h3>` : ''}
+      <div class="tt" id="tt">
+        <div class="tt-step"><span class="tt-step__n">1</span><div class="tt-step__b"><span class="tt-step__l">База обучения</span><div class="seg tt-seg" id="ttBase"></div></div></div>
+        <div class="tt-step"><span class="tt-step__n">2</span><div class="tt-step__b"><span class="tt-step__l">Курс</span><div class="tt-chips" id="ttCourse"></div></div></div>
+        <div class="tt-step"><span class="tt-step__n">3</span><div class="tt-step__b"><span class="tt-step__l">Направление</span><div class="tt-chips" id="ttDir"></div></div></div>
+        <div class="tt-step tt-step--files"><span class="tt-step__n">4</span><div class="tt-step__b"><div class="tt-files-head"><span class="tt-step__l">Файл с расписанием</span><div class="seg tt-seg tt-seg--sm" id="ttKind"></div></div><div class="tt-files" id="ttFiles" aria-live="polite"></div></div></div>
+      </div>`;
+  }
+  function bindTimetable() {
+    const root = $('#tt'); if (!root || !TT) return;
+    let st = { b: 0, c: 0, k: 0, d: '' };
+    try { st = Object.assign(st, JSON.parse(sessionStorage.getItem('ktTT') || '{}')); } catch (_) { }
+    const save = () => { try { sessionStorage.setItem('ktTT', JSON.stringify(st)); } catch (_) { } };
+    const cur = () => {
+      const b = TT.bases[st.b] || TT.bases[0]; const c = b.courses[st.c] || b.courses[0];
+      const k = (c && c.kinds[st.k]) || (c && c.kinds[0]) || { name: '', files: [], empty: '' };
+      return { b, c, k };
+    };
+    let moveBase = null, moveKind = null;
+    const drawBase = () => {
+      const el = $('#ttBase');
+      el.innerHTML = TT.bases.map((b, i) => `<button type="button" data-i="${i}" class="${i === st.b ? 'active' : ''}" aria-pressed="${i === st.b}">${esc(b.name)}</button>`).join('');
+      moveBase = sliderThumb(el);
+      el.onclick = e => { const x = e.target.closest('button'); if (!x || +x.dataset.i === st.b) return; st.b = +x.dataset.i; st.c = 0; st.d = ''; save();
+        $$('button', el).forEach(y => { y.classList.toggle('active', y === x); y.setAttribute('aria-pressed', y === x); }); moveBase(x); drawCourse(); drawRest(true); };
+    };
+    const drawCourse = () => {
+      const { b } = cur(); if (st.c >= b.courses.length) st.c = 0;
+      $('#ttCourse').innerHTML = b.courses.map((c, i) => `<button type="button" class="tt-chip tt-chip--course${i === st.c ? ' on' : ''}" data-i="${i}"><b>${i + 1}</b><span>${esc(c.name)} курс</span></button>`).join('');
+      $$('#ttCourse button').forEach(x => x.onclick = () => { if (+x.dataset.i === st.c) return; st.c = +x.dataset.i; st.d = ''; save(); $$('#ttCourse button').forEach(y => y.classList.toggle('on', y === x)); drawRest(true); });
+    };
+    const drawKind = () => {
+      const { c } = cur(); const el = $('#ttKind');
+      el.innerHTML = (c.kinds || []).map((k, i) => `<button type="button" data-i="${i}" class="${i === st.k ? 'active' : ''}" aria-pressed="${i === st.k}">${esc(k.name)}${k.files.length ? ` <small>${k.files.length}</small>` : ''}</button>`).join('');
+      el.classList.remove('has-thumb'); const old = $('.sw-thumb', el); if (old) old.remove();
+      moveKind = sliderThumb(el);
+      el.onclick = e => { const x = e.target.closest('button'); if (!x || +x.dataset.i === st.k) return; st.k = +x.dataset.i; st.d = ''; save();
+        $$('button', el).forEach(y => { y.classList.toggle('active', y === x); y.setAttribute('aria-pressed', y === x); }); moveKind(x); drawDir(); drawFiles(true); };
+    };
+    const drawDir = () => {
+      const { k } = cur();
+      const codes = []; k.files.forEach(f => ttGroups(f.title).forEach(g => { if (!codes.includes(g.code)) codes.push(g.code); }));
+      if (st.d && !codes.includes(st.d)) st.d = '';
+      $('#ttDir').innerHTML = codes.length
+        ? [`<button type="button" class="tt-chip${st.d ? '' : ' on'}" data-d="">Все направления</button>`].concat(codes.map(cd => `<button type="button" class="tt-chip${st.d === cd ? ' on' : ''}" data-d="${esc(cd)}"${GROUP_NAMES[cd] ? ` title="${esc(GROUP_NAMES[cd])}"` : ''}>${esc(cd)}</button>`)).join('')
+        : '<span class="muted" style="font-size:.9rem">Для выбранного курса файлов нет</span>';
+      $$('#ttDir button').forEach(x => x.onclick = () => { st.d = x.dataset.d; save(); $$('#ttDir button').forEach(y => y.classList.toggle('on', y === x)); drawFiles(true); });
+    };
+    const drawFiles = anim => {
+      const { b, c, k } = cur(); const box = $('#ttFiles');
+      const list = k.files.filter(f => !st.d || ttGroups(f.title).some(g => g.code === st.d));
+      const html = list.length ? list.map((f, i) => {
+        const gs = ttGroups(f.title);
+        return `<a class="tt-file" href="${esc(f.href)}" target="_blank" rel="noopener" style="--d:${i * 50}ms">
+          <span class="tt-file__badge">PDF</span>
+          <span class="tt-file__body"><b>${esc(f.title)}</b>
+            <span class="tt-file__groups">${gs.map(g => `<span class="tt-g"><i>${esc(g.raw)}</i>${GROUP_NAMES[g.code] ? esc(GROUP_NAMES[g.code]) : ''}</span>`).join('')}</span>
+            <small>${esc(b.name)} · ${esc(c.name)} курс · ${esc(k.name)}</small></span>
+          <span class="tt-file__go">${ic('download')}<span>Открыть</span></span></a>`;
+      }).join('') : `<div class="tt-empty">${ic('info')} ${esc(k.empty || 'Нет документов, соответствующих выбранным параметрам')}</div>`;
+      if (anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        box.classList.add('tt-out');
+        setTimeout(() => { box.innerHTML = html; box.classList.remove('tt-out'); box.classList.add('tt-in'); setTimeout(() => box.classList.remove('tt-in'), 500); }, 160);
+      } else box.innerHTML = html;
+    };
+    const drawRest = anim => { const { c } = cur(); if (st.k >= (c.kinds || []).length) st.k = 0; drawKind(); drawDir(); drawFiles(anim); };
+    if (st.b >= TT.bases.length) st.b = 0;
+    drawBase(); drawCourse(); drawRest(false);
   }
 
   // ---------------- специальности ----------------
@@ -822,6 +1039,7 @@
     if (path === '/') { bindHome(); bindCtaSpec(); }
     if (path === '/news/') bindNews(q);
     if (path === '/quiz/') renderQuiz();
+    if (path === '/students/time-table/') bindTimetable();
     bindForms();
     // вкладки
     $$('.tabs button').forEach(b => b.onclick = () => activateTab(+b.dataset.t));
@@ -861,6 +1079,7 @@
     // подсветка найденного (переход из поиска)
     const term = q.get('q');
     if (term) highlightTerm(term);
+    backAfterRender(path);
   }
 
   // Скользящая подложка для переключателя из кнопок (тумблер). Возвращает функцию «переехать к кнопке».
@@ -1309,9 +1528,9 @@
       try { const s = await (await fetch('data/assistant-seed.json')).json(); Object.assign(D.ai, { greeting: s.greeting, menu: s.menu, fallback: s.fallback, intents: s.intents }); } catch { D.ai.intents = []; }
     }
     renderShell();
-    if (window.KT_DEMO || /github\.io$/.test(location.hostname)) { // публичная демо-версия — явная пометка
+    if (window.KT_DEMO || window.KT_REVIEW || /github\.io$/.test(location.hostname)) { // демо и проверочная версия — явная пометка
       const b = document.createElement('div'); b.className = 'demo-bar';
-      b.innerHTML = 'Демонстрационная версия редизайна сайта для обсуждения. Официальный сайт колледжа — <a href="https://ct.mtuci.ru/" target="_blank" rel="noopener">ct.mtuci.ru</a>';
+      b.innerHTML = (window.KT_REVIEW ? 'Закрытая проверочная версия редизайна (<a href="admin.html">админ-панель</a>). ' : 'Демонстрационная версия редизайна сайта для обсуждения. ') + 'Официальный сайт колледжа — <a href="https://ct.mtuci.ru/" target="_blank" rel="noopener">ct.mtuci.ru</a>';
       document.body.prepend(b);
     }
     bindSearch(); bindAI(); bindLB();
