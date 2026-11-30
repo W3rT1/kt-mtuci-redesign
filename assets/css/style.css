@@ -1184,3 +1184,70 @@ html[data-theme="dark"] .quick__item--ann .qa small{color:var(--brand-3)}
 .link-card__t b{font-weight:600;font-size:.92rem;line-height:1.35;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 .link-card__t small{font-size:.76rem;color:var(--muted)}
 html[data-theme="dark"] .link-card__ic{background:rgba(164,151,224,.14);color:#c9c1ea}
+
+/* ---------- кнопка «Назад» (страница открыта из меню другого раздела) ---------- */
+.prose a.back-link{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;padding:8px 14px 8px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:.9rem;text-decoration:none;transition:border-color .25s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.prose a.back-link:hover{border-color:#372579;transform:translateX(-3px)}
+.prose a.back-link .back-ic{width:16px;height:16px;transform:rotate(180deg)}
+
+/* ---------- расписание занятий: пошаговый выбор ---------- */
+.prose .tt-title{margin-top:0}
+.tt{display:grid;gap:14px;margin:18px 0 8px}
+.tt-step{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.tt-step__n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#372579;color:#fff;font-weight:700;font-size:.85rem;margin-top:2px}
+.tt-step__b{flex:1;min-width:0;display:grid;gap:10px}
+.tt-step__l{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.prose .tt-seg{margin:0;max-width:100%;flex-wrap:wrap}
+.prose .tt-seg button{font-size:.9rem;line-height:1.25;text-align:center}
+.prose .tt-seg button small{opacity:.7;font-weight:700;margin-left:2px}
+.tt-seg--sm button{padding:6px 12px;font-size:.85rem}
+.tt-chips{display:flex;flex-wrap:wrap;gap:8px}
+.prose .tt-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg-soft);color:var(--ink);border-radius:999px;padding:7px 14px;font:inherit;font-weight:600;font-size:.9rem;cursor:pointer;transition:background .25s,color .25s,border-color .25s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.prose .tt-chip:hover{border-color:#372579;transform:translateY(-1px)}
+.prose .tt-chip.on{background:#372579;border-color:#372579;color:#fff}
+.prose .tt-chip--course{padding:6px 14px 6px 6px}
+.tt-chip--course b{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:#372579;font-size:.85rem}
+.tt-chip--course.on b{background:#fff}
+.tt-files-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tt-files{display:grid;gap:10px;transition:opacity .16s ease,transform .16s ease}
+.tt-files.tt-out{opacity:0;transform:translateY(6px)}
+.tt-files.tt-in .tt-file{animation:ttIn .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
+@keyframes ttIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.prose a.tt-file{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--bg-soft);color:var(--ink);text-decoration:none;min-width:0;transition:border-color .25s,box-shadow .3s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.prose a.tt-file:hover{border-color:#372579;box-shadow:var(--shadow);transform:translateY(-2px)}
+.tt-file__badge{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#c0392b;color:#fff;font-weight:800;font-size:.72rem;letter-spacing:.04em}
+.tt-file__body{flex:1;min-width:0;display:grid;gap:4px}
+.tt-file__body b{font-size:.98rem;line-height:1.3;overflow-wrap:break-word}
+.tt-file__body small{color:var(--muted);font-size:.78rem}
+.tt-file__groups{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.82rem;color:var(--text);line-height:1.35}
+.tt-g{min-width:0;overflow-wrap:break-word}
+.tt-g i{font-style:normal;font-weight:700;color:#372579;margin-right:5px}
+html[data-theme="dark"] .tt-g i{color:#c9c1ea}
+.tt-file__go{flex:none;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;background:#372579;color:#fff;font-weight:700;font-size:.85rem}
+.tt-file__go svg{width:16px;height:16px}
+.tt-empty{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:var(--bg-soft);color:var(--muted);font-size:.92rem}
+.tt-empty svg{flex:none;width:18px;height:18px}
+@media (max-width:600px){
+  .tt-step{padding:14px;gap:10px}
+  .tt-step__n{width:26px;height:26px}
+  .prose .tt-seg{display:flex;width:100%}
+  .prose .tt-seg button{flex:1 1 0;min-width:0;padding:8px 10px;font-size:.84rem}
+  .prose a.tt-file{flex-wrap:wrap}
+  .tt-file__go{width:100%;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){.tt-files,.tt-files.tt-in .tt-file,.prose a.tt-file{transition:none;animation:none}}
+.tt-chip--course b{background:rgba(55,37,121,.12);color:#372579}
+html[data-theme="dark"] .tt-chip--course b{background:rgba(201,193,234,.16);color:#e4e0f5}
+.prose .tt-chip--course.on b{background:#fff;color:#372579}
+/* подсветка блока, к которому вернулись кнопкой «Назад» */
+.return-flash{animation:returnFlash 1.6s ease-out}
+@keyframes returnFlash{0%,30%{box-shadow:0 0 0 4px rgba(55,37,121,.35);border-radius:18px}100%{box-shadow:0 0 0 0 rgba(55,37,121,0)}}
+@media (prefers-reduced-motion:reduce){.return-flash{animation:none}}
+/* кнопка «Назад» в шапке страницы (на всех страницах, открытых по ссылке с другой страницы) */
+a.back-link--hero{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px;margin:12px 0 2px;padding:7px 14px 7px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:.88rem;line-height:1.3;text-decoration:none;max-width:100%;transition:border-color .25s,transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+a.back-link--hero span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.back-link--hero:hover{border-color:#372579;transform:translateX(-3px);box-shadow:var(--shadow)}
+a.back-link--hero .back-ic{flex:none;width:16px;height:16px;transform:rotate(180deg)}
+.spec-hero a.back-link--hero{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff}
+.spec-hero a.back-link--hero:hover{border-color:#fff}
+.page-hero a.back-link--hero + h1,.spec-hero a.back-link--hero + h1{margin-top:12px}
